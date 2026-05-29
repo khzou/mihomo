@@ -3,8 +3,10 @@ package mmdb
 import (
 	"fmt"
 	"net"
+	"net/netip"
 	"strings"
 
+	"github.com/metacubex/mihomo/common/arc"
 	"github.com/metacubex/mihomo/log"
 	"github.com/oschwald/maxminddb-golang"
 )
@@ -18,6 +20,7 @@ type geoip2Country struct {
 type IPReader struct {
 	*maxminddb.Reader
 	databaseType
+	cache *arc.ARC[netip.Addr, []string]
 }
 
 type ASNReader struct {
@@ -35,6 +38,20 @@ type IPInfo struct {
 }
 
 func (r IPReader) LookupCode(ipAddress net.IP) []string {
+	addr, ok := netip.AddrFromSlice(ipAddress)
+	if ok && r.cache != nil {
+		if cached, ok := r.cache.Get(addr); ok {
+			return cached
+		}
+	}
+	result := r.lookupCodeSlow(ipAddress)
+	if ok && r.cache != nil {
+		r.cache.Set(addr, result)
+	}
+	return result
+}
+
+func (r IPReader) lookupCodeSlow(ipAddress net.IP) []string {
 	switch r.databaseType {
 	case typeMaxmind:
 		var country geoip2Country

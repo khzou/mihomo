@@ -1,8 +1,10 @@
 package mmdb
 
 import (
+	"net/netip"
 	"sync"
 
+	"github.com/metacubex/mihomo/common/arc"
 	mihomoOnce "github.com/metacubex/mihomo/common/once"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
@@ -31,7 +33,10 @@ func LoadFromBytes(buffer []byte) {
 		if err != nil {
 			log.Fatalln("Can't load mmdb: %s", err.Error())
 		}
-		ipReader = IPReader{Reader: mmdb}
+		ipReader = IPReader{
+			Reader: mmdb,
+			cache:  arc.New[netip.Addr, []string](arc.WithSize(4096)),
+		}
 		switch mmdb.Metadata.DatabaseType {
 		case "sing-geoip":
 			ipReader.databaseType = typeSing
@@ -59,7 +64,10 @@ func IPInstance() IPReader {
 		if err != nil {
 			log.Fatalln("Can't load MMDB: %s", err.Error())
 		}
-		ipReader = IPReader{Reader: mmdb}
+		ipReader = IPReader{
+			Reader: mmdb,
+			cache:  arc.New[netip.Addr, []string](arc.WithSize(4096)),
+		}
 		switch mmdb.Metadata.DatabaseType {
 		case "sing-geoip":
 			ipReader.databaseType = typeSing
@@ -88,6 +96,9 @@ func ASNInstance() ASNReader {
 }
 
 func ReloadIP() {
+	if ipReader.cache != nil {
+		ipReader.cache.Clear()
+	}
 	mihomoOnce.Reset(&ipOnce)
 }
 
