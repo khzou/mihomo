@@ -105,7 +105,7 @@ func (bp *baseProvider) setProxies(proxies []C.Proxy) {
 	bp.proxies = proxies
 	bp.version += 1
 	bp.healthCheck.setProxies(proxies)
-	if bp.healthCheck.auto() {
+	if bp.healthCheck.auto() && !bp.healthCheck.lazy {
 		go bp.healthCheck.check()
 	}
 }

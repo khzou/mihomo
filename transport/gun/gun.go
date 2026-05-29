@@ -101,34 +101,70 @@ func (g *Conn) Read(b []byte) (n int, err error) {
 	return g.read(b)
 }
 
-func (g *Conn) read(b []byte) (n int, err error) {
-	if g.remain > 0 {
-		size := g.remain
-		if len(b) < size {
-			size = len(b)
-		}
+func (g *Conn) ReadBuffer(buffer *buf.Buffer) error {
+	if err := g.Init(); err != nil {
+		return err
+	}
+	return g.readBuffer(buffer)
+}
 
-		n, err = g.reader.Read(b[:size])
-		g.remain -= n
-		return
+func (g *Conn) read(b []byte) (n int, err error) {
+	for g.remain == 0 {
+		if err = g.readFrameHeader(); err != nil {
+			return 0, err
+		}
 	}
 
+	size := g.remain
+	if len(b) < size {
+		size = len(b)
+	}
+
+	n, err = g.reader.Read(b[:size])
+	g.remain -= n
+	return
+}
+
+func (g *Conn) readBuffer(buffer *buf.Buffer) error {
+	if buffer.IsFull() {
+		return io.ErrShortBuffer
+	}
+
+	for g.remain == 0 {
+		if err := g.readFrameHeader(); err != nil {
+			return err
+		}
+	}
+
+	size := g.remain
+	if buffer.FreeLen() < size {
+		size = buffer.FreeLen()
+	}
+
+	oldLen := buffer.Len()
+	n, err := g.reader.Read(buffer.FreeBytes()[:size])
+	buffer.Truncate(oldLen + n)
+	g.remain -= n
+	return err
+}
+
+func (g *Conn) readFrameHeader() error {
 	// 0x00 grpclength(uint32) 0x0A uleb128 payload
 	var discard [6]byte
-	_, err = io.ReadFull(g.reader, discard[:])
+	_, err := io.ReadFull(g.reader, discard[:])
 	if err != nil {
 		if err == io.ErrUnexpectedEOF {
-			err = io.EOF
+			return io.EOF
 		}
-		return 0, err
+		return err
 	}
 
 	protobufPayloadLen, err := ReadUVariant(g.reader)
 	if err != nil {
-		return 0, ErrInvalidLength
+		return ErrInvalidLength
 	}
 	g.remain = int(protobufPayloadLen)
-	return g.read(b)
+	return nil
 }
 
 func (g *Conn) Write(b []byte) (n int, err error) {
